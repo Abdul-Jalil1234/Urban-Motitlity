@@ -23,8 +23,8 @@ def api_client(tmp_path_factory):
 
     from backend import app as app_module
     mp.setattr(config, "DB_PATH", db_path)
-    app_module._db = None
+    app_module._local.con = None
     app_module._cache.clear()
     yield app_module.app.test_client()
     mp.undo()
-    app_module._db = None
+    app_module._local.con = None
