@@ -138,7 +138,7 @@ export function init(meta, applyCallback) {
 
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
   form.addEventListener("input", updateCount);
-  $("#reset").addEventListener("click", () => { clearAll(); submit(); });
+  $("#reset-filters").addEventListener("click", () => { clearAll(); submit(); });
   $$("[data-preset]").forEach((b) => b.addEventListener("click", () => applyPreset(b.dataset.preset)));
   updateCount();
 }
