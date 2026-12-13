@@ -185,15 +185,19 @@ def histogram():
 @cached
 def categories():
     where, p = build_where(request.args)
-    vendors = rows(f"SELECT v.vendor_name name, COUNT(*) n, AVG(f.speed_kmh) sp {FROM} "
+    vendors = rows(f"SELECT v.vendor_id vid, v.vendor_name name, COUNT(*) n, AVG(f.speed_kmh) sp, "
+                   f"AVG(t.passenger_count) pax, SUM(t.store_and_fwd_flag = 'Y') sf {FROM} "
                    f"JOIN vendors v ON v.vendor_id = t.vendor_id{where} GROUP BY v.vendor_id", p)
-    pax = rows(f"SELECT t.passenger_count c, COUNT(*) n {FROM}{where} GROUP BY c ORDER BY c", p)
+    pax = rows(f"SELECT t.vendor_id vid, t.passenger_count c, COUNT(*) n {FROM}{where} "
+               f"GROUP BY t.vendor_id, c ORDER BY c", p)
     bands = rows(f"SELECT f.time_band b, COUNT(*) n, AVG(f.speed_kmh) sp {FROM}{where} "
                  f"GROUP BY b", p)
     order = {"Night": 0, "Morning": 1, "Midday": 2, "Afternoon": 3, "Evening": 4}
     return {
-        "vendors": [{"name": r["name"], "trips": r["n"], "avg_speed": round(r["sp"], 2)} for r in vendors],
-        "passengers": [{"count": r["c"], "trips": r["n"]} for r in pax],
+        "vendors": [{"vendor_id": r["vid"], "name": r["name"], "trips": r["n"],
+                     "avg_speed": round(r["sp"], 2), "avg_passengers": round(r["pax"], 2),
+                     "store_and_fwd": r["sf"]} for r in vendors],
+        "passengers_by_vendor": [{"vendor_id": r["vid"], "count": r["c"], "trips": r["n"]} for r in pax],
         "time_bands": merge_sort(
             [{"band": r["b"], "trips": r["n"], "avg_speed": round(r["sp"], 2)} for r in bands],
             key=lambda x: order[x["band"]]),

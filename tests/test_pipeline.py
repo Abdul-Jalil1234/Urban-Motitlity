@@ -66,3 +66,14 @@ def test_rush_hour_and_time_band():
     assert features.is_rush_hour(6, 8) == 0      # Sunday
     assert features.is_rush_hour(2, 12) == 0
     assert features.time_band(3) == "Night" and features.time_band(23) == "Evening"
+
+
+def test_zone_labels_are_unique_and_directional():
+    from backend.pipeline import landmarks
+    # Financial District is isolated: one cell on top of it, one ~400 m south, one far away
+    centers = {1: (40.7074, -74.0113), 2: (40.7040, -74.0113), 3: (40.50, -74.20)}
+    labels = landmarks.label_zones(centers)
+    assert labels[1] == "Financial District / Wall St"
+    assert labels[2] == "Financial District / Wall St (S)"
+    assert labels[3] is None
+    assert len({v for v in labels.values() if v}) == 2

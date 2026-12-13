@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How New York Moves · Urban Mobility Data Explorer</title>
+  <meta name="description" content="Interactive explorer for NYC taxi trips, January to June 2016.">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Urban Mobility Data Explorer · NYC taxi trips, Jan–Jun 2016</p>
+      <h1>How New York moves</h1>
+      <p class="lede">Every yellow-cab trip is a tiny story about the city: where people start,
+        where they go, and how fast the streets let them. Slice the data below and watch the
+        story change.</p>
+      <nav class="jump" aria-label="Sections">
+        <a href="#rhythm">Rhythm</a><a href="#where">Where</a><a href="#calendar">Calendar</a>
+        <a href="#shape">Shape of a trip</a><a href="#riders">Riders</a>
+        <a href="#watchlist">Watch-list</a><a href="#explorer">Trips</a><a href="#quality">Data quality</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="filterbar" aria-label="Filters">
+    <form id="filter-form" class="wrap" autocomplete="off">
+      <div class="presets">
+        <span class="label">Quick views</span>
+        <button type="button" class="chip" data-preset="morning">Weekday morning rush</button>
+        <button type="button" class="chip" data-preset="evening">Evening rush</button>
+        <button type="button" class="chip" data-preset="nights">Weekend nights</button>
+        <button type="button" class="chip" data-preset="long">Long hauls (10+ km)</button>
+        <button type="button" class="chip" data-preset="crawl">Crawling (&lt; 8 km/h)</button>
+      </div>
+      <div class="fields">
+        <label>From <input type="date" name="date_from"></label>
+        <label>To <input type="date" name="date_to"></label>
+        <label>Hour from
+          <select name="hour_from"></select></label>
+        <label>Hour to
+          <select name="hour_to"></select></label>
+        <label>Distance (km)
+          <span class="pair"><input type="number" name="min_distance" min="0" step="0.5" placeholder="min">
+          <input type="number" name="max_distance" min="0" step="0.5" placeholder="max"></span></label>
+        <label>Duration (min)
+          <span class="pair"><input type="number" name="min_duration" min="0" step="1" placeholder="min">
+          <input type="number" name="max_duration" min="0" step="1" placeholder="max"></span></label>
+        <label>Speed (km/h)
+          <span class="pair"><input type="number" name="min_speed" min="0" step="1" placeholder="min">
+          <input type="number" name="max_speed" min="0" step="1" placeholder="max"></span></label>
+        <label>Vendor <select name="vendor"><option value="">Any</option></select></label>
+        <label>Pickup area <select name="pickup_zone"><option value="">Anywhere</option></select></label>
+        <label>Traffic <select name="rush">
+          <option value="">Any time</option><option value="1">Rush hour only</option>
+          <option value="0">Outside rush hour</option></select></label>
+      </div>
+      <div class="chips-row">
+        <div><span class="label">Days</span> <span id="dow-chips" class="chipset"></span></div>
+        <div><span class="label">Passengers</span> <span id="pax-chips" class="chipset"></span></div>
+        <div class="actions">
+          <span id="active-count" class="muted" aria-live="polite"></span>
+          <button type="button" id="reset" class="btn ghost">Reset</button>
+          <button type="submit" class="btn">Apply filters</button>
+        </div>
+      </div>
+      <p id="filter-error" class="error" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <main class="wrap">
+    <section id="kpis" class="kpis" aria-label="Key figures"></section>
+
+    <section id="rhythm" class="story">
+      <div class="story-head">
+        <p class="kicker">1 · The rhythm of the city</p>
+        <h2>Demand peaks in the evening. Speed bottoms out at lunchtime.</h2>
+        <p id="rhythm-caption" class="caption"></p>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Trips and median speed by hour</h3><div class="chart-box"><canvas id="chart-hourly"></canvas></div></article>
+        <article class="card">
+          <div class="card-head"><h3>Week at a glance</h3>
+            <div class="seg" id="heat-metric"><button class="on" data-m="trips">Trips</button><button data-m="speed">Avg speed</button></div></div>
+          <div id="heatmap" class="heatmap" role="img" aria-label="Heatmap of trips by weekday and hour"></div>
+          <div class="legend"><span id="heat-min">low</span><i class="grad"></i><span id="heat-max">high</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="where" class="story">
+      <div class="story-head">
+        <p class="kicker">2 · Where New York goes</p>
+        <h2>A handful of grid cells carry a huge share of the city's trips.</h2>
+        <p id="where-caption" class="caption"></p>
+      </div>
+      <div class="grid map-grid">
+        <article class="card map-card">
+          <div class="card-head"><h3>Hotspot map</h3>
+            <div class="seg" id="map-kind"><button class="on" data-k="pickup">Pickups</button><button data-k="dropoff">Drop-offs</button></div>
+            <label class="inline"><input type="checkbox" id="show-corridors"> Top corridors</label></div>
+          <div id="map" aria-label="Map of busiest pickup zones"></div>
+          <p class="hint">Click a circle, then “Filter to this area”, to narrow the whole dashboard. Circle size = trips.</p>
+        </article>
+        <article class="card">
+          <h3>Top 10 zones</h3><ol id="hotspot-list" class="rank-list"></ol>
+          <h3 class="sub">Busiest corridors</h3><ol id="corridor-list" class="rank-list small"></ol>
+        </article>
+      </div>
+    </section>
+
+    <section id="calendar" class="story">
+      <div class="story-head">
+        <p class="kicker">3 · Six months in the life of a city</p>
+        <h2>One day nearly switched New York off.</h2>
+        <p id="calendar-caption" class="caption"></p>
+      </div>
+      <article class="card"><div class="chart-box tall"><canvas id="chart-daily"></canvas></div></article>
+    </section>
+
+    <section id="shape" class="story">
+      <div class="story-head">
+        <p class="kicker">4 · The shape of a trip</p>
+        <h2>Most rides are short, quick hops.</h2>
+        <p id="shape-caption" class="caption"></p>
+      </div>
+      <article class="card">
+        <div class="card-head"><h3>Distribution</h3>
+          <div class="seg" id="hist-metric"><button class="on" data-m="distance">Distance</button><button data-m="duration">Duration</button><button data-m="speed">Speed</button></div></div>
+        <div class="chart-box"><canvas id="chart-hist"></canvas></div>
+      </article>
+    </section>
+
+    <section id="riders" class="story">
+      <div class="story-head">
+        <p class="kicker">5 · Who is riding</p>
+        <h2>The data tells on its own instruments.</h2>
+        <p id="riders-caption" class="caption"></p>
+      </div>
+      <div class="grid three">
+        <article class="card"><h3>Trips by time of day</h3><div class="chart-box short"><canvas id="chart-bands"></canvas></div></article>
+        <article class="card"><h3>Passengers per trip</h3><div class="chart-box short"><canvas id="chart-pax"></canvas></div></article>
+        <article class="card"><h3>Trips by vendor</h3><div class="chart-box short"><canvas id="chart-vendor"></canvas></div></article>
+      </div>
+    </section>
+
+    <section id="watchlist" class="story">
+      <div class="story-head">
+        <p class="kicker">6 · Anomaly watch-list</p>
+        <h2>The extremes, found in a single pass.</h2>
+        <p class="caption">The K most extreme trips for the current filters, ranked with a hand-written min-heap (O(n log K)) instead of sorting every trip.</p>
+      </div>
+      <article class="card">
+        <div class="card-head"><h3>Top 10</h3>
+          <div class="seg" id="extreme-metric"><button class="on" data-m="speed">Fastest</button><button data-m="slowest">Slowest pace</button><button data-m="distance">Longest</button><button data-m="duration">Longest time</button></div></div>
+        <div class="table-wrap"><table id="extreme-table" class="data"></table></div>
+      </article>
+    </section>
+
+    <section id="explorer" class="story">
+      <div class="story-head">
+        <p class="kicker">7 · Trip explorer</p>
+        <h2>Every trip, sortable and filterable.</h2>
+        <p id="table-caption" class="caption"></p>
+      </div>
+      <article class="card">
+        <div class="table-wrap"><table id="trip-table" class="data sortable"></table></div>
+        <div class="pager">
+          <label>Rows <select id="page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+          <span id="page-info" class="muted"></span>
+          <button class="btn ghost" id="prev">‹ Prev</button><button class="btn ghost" id="next">Next ›</button>
+        </div>
+      </article>
+    </section>
+
+    <section id="quality" class="story">
+      <div class="story-head">
+        <p class="kicker">8 · Can we trust it?</p>
+        <h2>What the cleaning pipeline threw away, and why.</h2>
+        <p id="quality-caption" class="caption"></p>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Excluded records by reason</h3><div class="chart-box"><canvas id="chart-quality"></canvas></div></article>
+        <article class="card"><h3>Examples from the exclusion log</h3><div class="table-wrap"><table id="quality-table" class="data small"></table></div></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot"><div class="wrap">
+    <p>Built with Flask, SQLite and vanilla JavaScript. Data: NYC Taxi Trip Duration (Kaggle, 2016) · map tiles © OpenStreetMap contributors, © CARTO.</p>
+  </div></footer>
+
+  <dialog id="trip-dialog"><form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+    <h3>Trip details</h3><dl id="trip-detail"></dl></dialog>
+
+  <div id="loading" class="loading" hidden>Updating…</div>
+
+  <script src="vendor/chart.umd.js"></script>
+  <script src="vendor/leaflet.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

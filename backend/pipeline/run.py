@@ -94,12 +94,13 @@ def run(input_path, db_path=config.DB_PATH):
             loaded += len(batch)
 
     # zones: only the grid cells that are actually referenced ---------------
+    centers = {zid: features.zone_center(zid) for zid in used_zones}
+    labels = landmarks.label_zones(centers)
     zone_rows = []
     for zid in sorted(used_zones):
         lat_bin, lon_bin = divmod(zid, config.ZONE_ID_STRIDE)
-        clat, clon = features.zone_center(zid)
-        zone_rows.append((zid, lat_bin, lon_bin, round(clat, 5), round(clon, 5),
-                          landmarks.nearest_landmark(clat, clon)))
+        clat, clon = centers[zid]
+        zone_rows.append((zid, lat_bin, lon_bin, round(clat, 5), round(clon, 5), labels[zid]))
     con.executemany("INSERT INTO zones VALUES (?,?,?,?,?,?)", zone_rows)
     con.executemany("INSERT INTO excluded_trips (source_row, source_id, reason_code, detail) "
                     "VALUES (?,?,?,?)", excluded_rows)

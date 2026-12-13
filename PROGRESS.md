@@ -7,7 +7,7 @@ Data: bundled 100k-row sample in `data/sample/`; full Kaggle `train.csv` goes in
 - [x] 2. Cleaning pipeline (`backend/pipeline`), exclusion log, derived features, loader  (tested on sample: 98,785 loaded / 1,215 excluded)
 - [x] 3. Custom algorithms (`backend/algorithms`): hash table, min-heap top-K, quickselect, merge sort + tests
 - [x] 4. Flask API (`backend/app.py`)
-- [ ] 5. Frontend dashboard (`frontend/`)
+- [x] 5. Frontend dashboard (`frontend/`)
 - [ ] 6. README, report (`docs/`), video script, DB dump
 - [ ] 7. Final check against the rubric
 
