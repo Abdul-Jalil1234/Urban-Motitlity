@@ -1,0 +1,26 @@
+erDiagram
+  VENDORS ||--o{ TRIPS : "records"
+  ZONES ||--o{ TRIPS : "pickup_zone_id"
+  ZONES ||--o{ TRIPS : "dropoff_zone_id"
+  TRIPS ||--|| TRIP_FEATURES : "derived 1:1"
+  EXCLUSION_REASONS ||--o{ EXCLUDED_TRIPS : "explains"
+  TRIPS { int trip_pk PK
+          text source_id UK
+          int vendor_id FK
+          text pickup_datetime
+          int passenger_count
+          int pickup_zone_id FK
+          int dropoff_zone_id FK
+          int duration_s }
+  TRIP_FEATURES { int trip_pk PK
+          real distance_km
+          real speed_kmh
+          int pickup_hour
+          text time_band
+          int is_rush_hour }
+  ZONES { int zone_id PK
+          real center_lat
+          real center_lon
+          text landmark }
+  VENDORS { int vendor_id PK
+          text vendor_name }

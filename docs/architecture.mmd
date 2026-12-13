@@ -1,0 +1,32 @@
+flowchart LR
+  subgraph SRC[" Data "]
+    RAW[("train.csv<br/>1.46 M raw rows")]
+  end
+  subgraph ETL[" Pipeline (Python, streaming) "]
+    direction TB
+    V["Validate & clean<br/>14 rules"] --> F["Derive features<br/>distance, speed, time bands"]
+    F --> Z["Assign grid zones<br/>+ landmark labels"]
+  end
+  subgraph DB[" SQLite (3NF) "]
+    direction TB
+    T[("trips")] --- TF[("trip_features")]
+    T --- ZN[("zones")]
+    T --- VN[("vendors")]
+    EX[("excluded_trips")]
+  end
+  subgraph API[" Flask API "]
+    direction TB
+    FL["Filter builder<br/>(parameterised SQL)"] --> EP["REST endpoints + cache"]
+    ALG["Custom algorithms<br/>HashCounter · MinHeap top-K<br/>Quickselect · Merge sort"] --> EP
+  end
+  subgraph UI[" Browser dashboard "]
+    direction TB
+    FLT["Filters & presets"] --> VIZ["Charts · heatmap · map<br/>table · watch-list"]
+  end
+  RAW --> V
+  Z --> T
+  V -. rejected rows .-> EX
+  T --> FL
+  EP -->|JSON| FLT
+  classDef box fill:#fff7d6,stroke:#c99700,color:#222;
+  class V,F,Z,FL,EP,ALG,FLT,VIZ box;

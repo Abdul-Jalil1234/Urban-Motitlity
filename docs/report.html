@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Urban Mobility Data Explorer - Technical Report</title>
+<style>
+  @page { size: A4; margin: 12mm 13mm; }
+  * { box-sizing: border-box; }
+  body { font: 8.6pt/1.36 "Helvetica Neue", Arial, sans-serif; color: #1c2230; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 1mm; letter-spacing: -.01em; }
+  .sub { color: #5b6577; margin: 0 0 3mm; font-size: 8.6pt; }
+  h2 { font-size: 10.5pt; margin: 3.2mm 0 1.2mm; padding-bottom: .6mm; border-bottom: 1.5px solid #ffc20e; }
+  h2, h3 { break-after: avoid; }
+  h3 { font-size: 8.8pt; margin: 2mm 0 .6mm; }
+  p { margin: 0 0 1.4mm; } ul { margin: 0 0 1.4mm; padding-left: 4.2mm; } li { margin-bottom: .5mm; }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 7.6pt; }
+  pre { background: #f4f5f8; border-left: 2px solid #ffc20e; padding: 1.4mm 2mm; margin: 1mm 0 1.6mm; white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; margin: 1mm 0 1.6mm; font-size: 8pt; }
+  th, td { border: .5px solid #c9cfdb; padding: .7mm 1.6mm; text-align: left; vertical-align: top; }
+  th { background: #f4f5f8; }
+  img { max-width: 100%; display: block; }
+  .row { display: flex; gap: 3mm; align-items: flex-start; }
+  .row > div { flex: 1; min-width: 0; }
+  .insight { display: flex; gap: 3mm; margin-bottom: 1.8mm; page-break-inside: avoid; align-items: flex-start; }
+  .insight .t { flex: 0 0 44%; } .insight .i { flex: 1; border: .5px solid #c9cfdb; border-radius: 2px; }
+  .fig { font-size: 7.4pt; color: #5b6577; margin: .4mm 0 1.6mm; }
+  .note { background: #fff7d6; border: .5px solid #e3c04b; padding: 1.2mm 2mm; margin: 1.4mm 0; }
+  .todo { background: #fde8e8; border: .5px dashed #c0392b; padding: 1.2mm 2mm; margin: 1.4mm 0; }
+  .nobreak { page-break-inside: avoid; }
+</style></head><body>
+
+<h1>Urban Mobility Data Explorer</h1>
+<p class="sub">Technical report &middot; NYC Taxi Trip Duration dataset (2016-01-01 to 2016-06-30) &middot;
+Code: github.com/Abdul-Jalil1234/Urban-Motitlity &middot; 98,785 trips analysed</p>
+
+<h2>1. Problem framing and dataset analysis</h2>
+<p><b>Dataset.</b> The 2016 NYC taxi file contains one row per trip: vendor, pickup and drop-off timestamps, coordinates, passenger count,
+a store-and-forward flag and the recorded duration. We processed <b>100,000</b> raw rows from <code>train_sample.csv</code>.
+The assignment text mentions fares and tips, but this file has neither, and it has no distance column. We therefore <i>derive</i> distance from
+coordinates rather than inventing fare data. The central question we built the system around: <b>how fast does the city really move, when, and where?</b></p>
+<p><b>Data challenges.</b> No cells were empty, but <b>1,215 rows (1.22%)</b> were physically implausible and are logged, never silently dropped
+(table <code>excluded_trips</code> plus <code>excluded_records.csv</code>):</p>
+<table><tr><th>Rule that fired</th><th>Rows</th><th>Meaning</th></tr><tr><td><code>zero_distance</code></td><td>524</td><td>Straight-line distance under 50 m: the taxi did not really go anywhere.</td></tr><tr><td><code>duration_out_of_range</code></td><td>463</td><td>Duration is outside the plausible range (too short or too long).</td></tr><tr><td><code>implausible_slow</code></td><td>163</td><td>Average speed below 1 km/h - slower than walking; meter left running.</td></tr><tr><td><code>coordinates_outside_nyc</code></td><td>63</td><td>Pickup or dropoff lies outside the NYC bounding box.</td></tr><tr><td><code>impossible_speed</code></td><td>2</td><td>Average speed above 100 km/h - physically impossible in NYC.</td></tr></table>
+<p><b>Assumptions</b> (all tunable in <code>backend/config.py</code>): NYC bounding box lat 40.45&ndash;40.95, lon &minus;74.30&ndash;&minus;73.65; duration 30 s&ndash;3 h
+(a taxi meter left running for 24 h is not a trip); 1&ndash;6 passengers; straight-line distance &ge; 50 m; average speed between 1 and 100 km/h.
+<b>Derived features:</b> <code>distance_km</code> (haversine; the basis for everything else), <code>speed_kmh</code> (distance/time, our congestion proxy),
+<code>time_band</code> and <code>is_rush_hour</code> (weekday 07&ndash;09 h and 16&ndash;19 h), <code>is_weekend</code>, <code>pace_min_per_km</code>.
+Straight-line distance understates road distance, so speeds are lower bounds and are used for <i>comparison</i>, not absolute claims.</p>
+<div class="note"><b>Unexpected observation that changed the design.</b> The 524 &ldquo;zero-distance&rdquo; trips (pickup and drop-off under 50 m apart)
+were not GPS blips: their median duration was <b>6.5 min</b> and <b>185</b> of them lasted over 10 minutes. They look like round trips, waiting
+fares or cancelled rides. Straight-line speed is meaningless for them, so we gave them their own exclusion code instead of folding them into a generic &ldquo;outlier&rdquo;
+bucket, and they are the single largest category in the audit log.</div>
+
+<h2>2. System architecture and design decisions</h2>
+<img src="img/architecture.png" alt="Architecture diagram">
+<p class="fig">Figure 1. Raw CSV &rarr; streaming pipeline &rarr; normalised SQLite database &rarr; Flask JSON API (with hand-written algorithms) &rarr; browser dashboard.</p>
+<div class="row"><div>
+<h3>Stack choices</h3>
+<ul>
+<li><b>Python + Flask:</b> same language for cleaning, features, API and algorithms; streaming <code>csv</code> reader keeps memory flat
+(measured: 1.5 M rows in 36 s, ~270 MB peak).</li>
+<li><b>SQLite:</b> zero-setup and fully reproducible for graders; indexes make 1.5 M-row filters interactive. Trade-off: single writer, so it is
+read-only at serve time and rebuilt by the pipeline.</li>
+<li><b>Vanilla JS + Chart.js + Leaflet</b> (vendored, so it works offline): no build step; ES modules keep the code separated by panel.</li>
+</ul>
+<h3>Schema (3NF)</h3>
+<p><code>vendors</code> and <code>zones</code> are dimensions; <code>trips</code> holds raw facts; <code>trip_features</code> holds computed values 1:1 so they can be
+recomputed without touching source data. A ~1 km grid of <b>zones</b> replaces repeated coordinates for hotspot queries. Indexes mirror the dashboard filters
+(time, zone, vendor, passengers, distance, speed, hour&times;weekday) and are built <i>after</i> bulk load. We deliberately denormalise
+<code>pickup_hour/dow</code> into features (they are derivable from the timestamp) because every chart groups by them.</p>
+<h3>Trade-offs</h3>
+<p>Grid zones are an approximation of neighbourhoods (cells can split a landmark, so extra cells are labelled &ldquo;Landmark (NE)&rdquo;); results are cached per filter
+set since the data is read-only; the median/percentile endpoints load values into Python, which costs 1&ndash;3 s on the first full-data request and is instant after.</p>
+</div><div style="flex:0 0 38%"><img src="img/er-diagram.png" alt="ER diagram"><p class="fig">Figure 2. Entity-relationship diagram (key tables).</p></div></div>
+
+<h2>3. Algorithmic logic and data structures</h2>
+<p><b>Problem:</b> the dashboard ranks ~295 zones, origin&ndash;destination corridors and the most extreme trips for <i>any</i> filter combination, and reports
+medians/percentiles that SQL cannot compute. We implemented, without <code>heapq</code>, <code>Counter</code>, <code>sorted</code> or <code>numpy</code>
+(in <code>backend/algorithms/</code>, each verified against the standard library in <code>tests/test_algorithms.py</code>):</p>
+<table>
+<tr><th>Structure / algorithm</th><th>Used for</th><th>Time</th><th>Space</th></tr>
+<tr><td><b>Open-addressing hash table</b> (linear probing, load &le; 0.6, FNV-1a / Fibonacci hash)</td><td>counting trips per zone / corridor</td><td>O(1) expected per update</td><td>O(m)</td></tr>
+<tr><td><b>Binary min-heap top-K</b></td><td>hotspots, corridors, anomaly watch-list</td><td>O(n log K)</td><td>O(K)</td></tr>
+<tr><td><b>Quickselect</b> (median-of-3, 3-way partition)</td><td>median / p90 duration and speed per hour</td><td>O(n) expected</td><td>O(n)</td></tr>
+<tr><td><b>Stable merge sort</b></td><td>ordering small result sets</td><td>O(n log n)</td><td>O(n)</td></tr>
+</table>
+<div class="row"><div>
+<pre>top_k(stream, K):                # keep the K best seen so far
+  heap &larr; empty min-heap on score
+  for item in stream:
+    if |heap| &lt; K:                  push(heap, item)        # O(log K)
+    else if score(item) &gt; score(root(heap)):
+                                   replace_root(heap, item) # O(log K)
+  return pop-all(heap) reversed     # best first</pre></div><div>
+<pre>select(A, k):                    # k-th smallest, 0-based
+  loop:
+    p &larr; median(A[0], A[mid], A[last])
+    LESS, EQUAL, MORE &larr; partition(A, p)
+    if k &lt; |LESS|:              A &larr; LESS
+    elif k &lt; |LESS| + |EQUAL|:  return p
+    else: k &larr; k - |LESS| - |EQUAL|; A &larr; MORE</pre></div></div>
+<p><b>Why it fits.</b> Sorting 1.4 M trips to show 10 costs ~29 M comparisons; the heap needs at most one O(log 10) step per trip and only holds 10 items. The root of the
+min-heap is always the <i>weakest</i> current candidate, so a new trip is either rejected in O(1) or replaces it. Quickselect discards a constant fraction of the data each round
+(expected n + n/2 + n/4&hellip; = 2n steps) and the three-way split keeps heavily duplicated values (many trips last exactly the same number of seconds) linear.</p>
+
+<h2>4. Insights and interpretation</h2>
+<div class="insight"><div class="t"><h3>Insight 1 &ndash; The city is slowest at lunchtime, not at rush hour</h3>
+<p><i>How:</i> <code>/api/hourly</code> (quickselect medians over 98,785 trips) and the weekday&times;hour heatmap. Demand peaks at <b>19:00</b> (6,214 trips),
+but median speed bottoms out at <b>12:00 (10.8 km/h)</b>, versus <b>23.5 km/h at 05:00</b> &ndash; <b>2.2&times;</b> faster. Weekday rush-hour trips average
+<b>12.6 km/h</b> against 14.8 km/h off-peak.</p>
+<p><i>Meaning:</i> congestion in Manhattan is a <i>daytime-long</i> condition, driven by commercial, delivery and visitor traffic as much as commuters.
+Policies that only target the commuter peaks (time-limited tolls, curb rules) would miss the longest slow period.</p></div>
+<div class="i"><img src="img/insight1-rhythm.png" alt="Hourly trips and speed"></div></div>
+
+<div class="insight"><div class="t"><h3>Insight 2 &ndash; One blizzard erased 78% of a day</h3>
+<p><i>How:</i> <code>/api/daily</code> with a 7-day moving average. The quietest day is <b>2016-01-23</b>: <b>120 trips</b> against a daily average of 543
+(&minus;78%), and the following day was still &minus;54% below normal. This is Winter Storm Jonas.</p>
+<p><i>Meaning:</i> taxi demand is highly weather-elastic and recovers within about three days. Operators and city planners can use this signature to size
+emergency-transit capacity and to separate genuine demand shifts from one-off shocks when comparing weeks.</p></div>
+<div class="i"><img src="img/insight2-blizzard.png" alt="Daily trips with blizzard dip"></div></div>
+
+<div class="insight"><div class="t"><h3>Insight 3 &ndash; Vendors record the same city differently</h3>
+<p><i>How:</i> <code>/api/categories</code> (passengers &times; vendor). Vendor 2 accounts for <b>99.7%</b> of all 5&ndash;6 passenger trips and averages
+<b>2.02</b> passengers per trip against Vendor 1's <b>1.26</b>; only Vendor 1 ever sets the store-and-forward flag (574 trips).</p>
+<p><i>Meaning:</i> passenger count is partly a property of the vendor's device, not of rider behaviour. Any demand model that uses it must normalise per vendor first &ndash;
+a reminder that data lineage matters as much as data volume in urban analytics.</p></div>
+<div class="i"><img src="img/insight3-vendors.png" alt="Vendor passenger artefact"></div></div>
+<p>Spatially, the five busiest ~1 km cells (Grand Central Terminal, Flatiron / Madison Sq Park, Columbus Circle / Central Park South) generate <b>24.3%</b> of all pickups, and airport trips are a distinct class (JFK averages 17.9 km / 41 min).</p>
+
+<h2>5. Reflection and future work</h2>
+<p><b>Technical challenges.</b> (1) The brief mentions fares and tips that the file does not contain &ndash; we chose honesty over fabricated columns and derived distance instead.
+(2) Defining &ldquo;outlier&rdquo; without discarding real behaviour: thresholds are explicit, configurable and every rejection is auditable. (3) Performance: our first trip-table query took 2.3 s
+on 1.5 M rows because its tie-breaker sorted the opposite way to the index; aligning direction and table cut it to 0.03 s. (4) Finding a rendering bug (the Reset button's id shadowed
+<code>form.reset()</code>) only by testing the UI in a real browser.</p>
+<div class="todo"><b>Team process &ndash; to be completed by the team before submission:</b> 2&ndash;3 sentences on how you divided the work, how you resolved disagreements, and one thing you would do differently.</div>
+<p><b>Next steps for a real product.</b> Replace the grid with official TLC taxi-zone polygons; add road-network (OSRM) distance so speed is exact; join weather and event feeds to explain anomalies
+automatically; move to PostgreSQL + PostGIS with materialised views for city-scale data; add k-means clustering of pickup locations and an ETA model trained on the derived features;
+deploy behind a CDN with authentication for operators; and stream live trips instead of batch loading.</p>
+</body></html>
