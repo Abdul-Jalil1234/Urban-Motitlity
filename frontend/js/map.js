@@ -5,10 +5,19 @@ let map, circleLayer, lineLayer;
 
 export function init() {
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false }).setView([40.74, -73.97], 11);
-  // Tiles need internet; the circles still draw without them.
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-    maxZoom: 17, attribution: "© OpenStreetMap contributors © CARTO",
+  // OpenStreetMap's public tile server: no API key needed (attribution required).
+  // Tiles need internet; the circles still draw without them. A CSS filter in
+  // style.css darkens the tiles to match the dashboard theme.
+  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors",
   }).addTo(map);
+  let warned = false;
+  tiles.on("tileerror", () => {
+    if (warned) return;
+    warned = true;
+    document.getElementById("map").insertAdjacentHTML("afterend",
+      '<p class="hint">Street tiles could not load (offline or blocked). The hotspot circles are still accurate.</p>');
+  });
   circleLayer = L.layerGroup().addTo(map);
   lineLayer = L.layerGroup().addTo(map);
 }

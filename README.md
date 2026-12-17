@@ -152,11 +152,11 @@ coordinates (haversine) and no fare analysis is attempted.
 ## Troubleshooting
 
 * **"database not found / 503"**: run `python -m backend.pipeline.run` before starting the server.
-* **Map shows circles but no street tiles**: the tiles load from the internet (CARTO/OpenStreetMap); everything else works offline.
-* **Port 5000 busy** (common on macOS): edit the `port=` in `backend/app.py`'s `main()`.
+* **Map shows circles but no street tiles**: the tiles load from the internet (OpenStreetMap, no API key needed); everything else works offline.
+* **Port 5000 busy** (common on macOS): run `PORT=5001 python -m backend.app` and open http://127.0.0.1:5001.
 * **`python: command not found`**: use `python3`, or `py` on Windows.
 
 ## Credits
 
 Data: NYC Taxi & Limousine Commission trip records via the Kaggle *NYC Taxi Trip Duration* competition.
-Libraries: Flask, Chart.js (MIT), Leaflet (BSD-2). Map tiles © OpenStreetMap contributors, © CARTO.
+Libraries: Flask, Chart.js (MIT), Leaflet (BSD-2). Map tiles © OpenStreetMap contributors.

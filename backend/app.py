@@ -2,6 +2,7 @@
 
     python -m backend.app            # http://127.0.0.1:5000
 """
+import os
 import threading
 from datetime import datetime
 
@@ -409,7 +410,9 @@ def warm_cache():
 
 def main():
     warm_cache()
-    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)
+    port = int(os.environ.get("PORT", 5000))      # e.g. PORT=5001 python -m backend.app
+    print(f"Dashboard: http://127.0.0.1:{port}")
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
 
 
 if __name__ == "__main__":

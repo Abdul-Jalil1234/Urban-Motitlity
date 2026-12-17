@@ -93,6 +93,8 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px 
 /* map & lists ----------------------------------------------------------- */
 #map { height: 540px; border-radius: 10px; background: #0f1524; border: 1px solid var(--border); }
 .leaflet-container { font: inherit; }
+/* darken the light OSM tiles to fit the dark theme */
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
 .rank-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; counter-reset: r; }
 .rank-list li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
 .rank-list li::before { counter-increment: r; content: counter(r); color: var(--accent-ink); background: var(--accent); font-weight: 700;
